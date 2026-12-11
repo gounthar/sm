@@ -153,7 +153,8 @@ exit 0
 
 %check
 %ifarch riscv64
-# Same unit tests as tests/run_python_unittests.sh, without coverage.
+# Same unit tests as tests/run_python_unittests.sh, without its coverage
+# gates (coverage report --fail-under=100 on tests/*): no coverage on riscv64.
 PYTHONPATH="$PWD/mocks:$PWD/drivers:$PWD/libs:$PWD/misc/fairlock" \
     python3 -m unittest discover -f -s tests -p "*.py" -v
 %else
