@@ -15,8 +15,11 @@ Source0: sm-4.1.12.tar.gz
 
 BuildRequires: python3
 BuildRequires: python3-devel
+# pylint (make precheck) and coverage (%%check) have no riscv64 build in EPEL.
+%ifnarch riscv64
 BuildRequires: python3-pylint
 BuildRequires: python3-coverage
+%endif
 BuildRequires: python3-bitarray
 # XCP-ng: used by dubious unit tests
 BuildRequires: /usr/bin/systemctl
@@ -77,7 +80,12 @@ make -C misc/fairlock
 
 %install
 make -C misc/fairlock install DESTDIR=%{buildroot}
+%ifarch riscv64
+# install depends on precheck, which runs pylint: skip the lint on riscv64.
+make install DESTDIR=%{buildroot} PYLINT=true
+%else
 make install DESTDIR=%{buildroot}
+%endif
 mkdir -p %{buildroot}%{_datadir}/%{name}/
 
 %post
@@ -144,10 +152,16 @@ exit 0
 # %systemd_postun linstor-monitor.service
 
 %check
+%ifarch riscv64
+# Same unit tests as tests/run_python_unittests.sh, without coverage.
+PYTHONPATH="$PWD/mocks:$PWD/drivers:$PWD/libs:$PWD/misc/fairlock" \
+    python3 -m unittest discover -f -s tests -p "*.py" -v
+%else
 tests/run_python_unittests.sh
 cp .coverage %{buildroot}
 cp coverage.xml %{buildroot}
 cp -r htmlcov %{buildroot}/htmlcov
+%endif
 
 %files
 %defattr(-,root,root,-)
@@ -216,6 +230,7 @@ cp -r htmlcov %{buildroot}/htmlcov
 # %{python3_sitelib}/__pycache__/sm_typing*pyc
 # %{python3_sitelib}/sm_typing.py
 
+%ifnarch riscv64
 %package testresults
 Summary:  test results for SM package
 BuildArch: noarch
@@ -227,6 +242,7 @@ The package contains the build time test results for the SM package
 /.coverage
 /coverage.xml
 /htmlcov
+%endif
 
 %package -n python%{python3_pkgversion}-sm-test-plugins
 Provides: sm-test-plugins = %{version}-%{release}
