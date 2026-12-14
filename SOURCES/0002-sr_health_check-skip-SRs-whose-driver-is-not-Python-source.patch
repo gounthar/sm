@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Mon, 14 Dec 2026 13:46:53 +0100
+Subject: [PATCH] sr_health_check: skip SRs whose driver is not Python source
+
+SR.from_uuid loads the SR's driver with SourceFileLoader. A driver
+that is not Python source, which xapi runs as an executable just as
+well, raises SyntaxError there: a shell script does, and so does an
+ELF binary on Python 3.12. That exception escaped main() and ended the
+check of every other SR, so the unit failed on every timer tick.
+
+Catch SyntaxError around the load only. Log the skip as a warning and
+go on to the next SR. ImportError is deliberately not caught: it means
+a Python driver is broken, and that should keep failing loudly. Errors
+from check_sr itself also still propagate as before.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ libs/sm/sr_health_check.py    | 12 +++++++++++-
+ tests/test_sr_health_check.py | 25 +++++++++++++++++++++++++
+ 2 files changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/libs/sm/sr_health_check.py b/libs/sm/sr_health_check.py
+index 98f4671..a56ff17 100644
+--- a/libs/sm/sr_health_check.py
++++ b/libs/sm/sr_health_check.py
+@@ -59,7 +59,17 @@ def main():
+                     continue
+ 
+                 sr_uuid = srs[sr]['uuid']
+-                sr_obj = SR.SR.from_uuid(session, sr_uuid)
++                try:
++                    sr_obj = SR.SR.from_uuid(session, sr_uuid)
++                except SyntaxError as e:
++                    # A driver that is not Python source (a script in
++                    # another language, or a binary) cannot be loaded, so
++                    # it cannot be health-checked here; skip it rather than
++                    # abort the check of every other SR.
++                    util.SMlog(f"Skipping health check of SR {sr_uuid}: "
++                               f"{sm_type} driver is not Python: {e}",
++                               priority=util.LOG_WARNING)
++                    continue
+                 sr_obj.check_sr(sr_uuid)
+     finally:
+         session.xenapi.session.logout()
+diff --git a/tests/test_sr_health_check.py b/tests/test_sr_health_check.py
+index ea7dfec..a74811c 100644
+--- a/tests/test_sr_health_check.py
++++ b/tests/test_sr_health_check.py
+@@ -104,3 +104,28 @@ class TestSrHealthCheck(unittest.TestCase):
+ 
+         # Assert
+         mock_sr.check_sr.assert_not_called()
++
++    def test_health_check_skips_non_python_driver(self):
++        # Arrange
++        self.expect_good_localhost()
++        self.mock_session.xenapi.SM.get_all_records_where.return_value = {
++            'shell_type_ref': {'type': 'shell'},
++            'lvmoiscsi_type_ref': {'type': 'lvmoiscsi'}
++        }
++        self.mock_session.xenapi.SR.get_all_records_where.side_effect = [
++            {"shell_ref": {'uuid': 'shell sr uuid'}},
++            {"iscsi_ref": {'uuid': SR_UUID}}
++        ]
++        self.mock_session.xenapi.PBD.get_all_records_where.side_effect = [
++            {'pbd_shell': {'currently_attached': True}},
++            {'pbd_iscsi': {'currently_attached': True}}
++        ]
++        mock_sr = mock.create_autospec(SR)
++        self.mock_sr.from_uuid.side_effect = [SyntaxError("not python"), mock_sr]
++
++        # Act
++        sr_health_check.main()
++
++        # Assert
++        mock_sr.check_sr.assert_called_once_with(SR_UUID)
++        self.mock_util.SMlog.assert_called()

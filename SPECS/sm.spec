@@ -6,7 +6,7 @@
 Summary: sm - XCP storage managers
 Name:    sm
 Version: 4.1.12
-Release: 1%{?xsrel}.1%{?dist}
+Release: 1%{?xsrel}.3%{?dist}
 License: LGPL
 URL:  https://github.com/xapi-project/sm
 Source0: sm-4.1.12.tar.gz
@@ -67,6 +67,8 @@ Obsoletes: sm-additional-drivers
 
 # https://github.com/xapi-project/sm/pull/802
 Patch2000: 0001-Install-relative-symlinks.patch
+# riscv64 dom0: rawfileSR is a shell driver (gounthar/xcpng-riscv64-stack#354)
+Patch2001: 0002-sr_health_check-skip-SRs-whose-driver-is-not-Python-source.patch
 
 %description
 This package contains storage backends used in XCP
@@ -349,6 +351,10 @@ in /opt/xensource
 /opt/xensource/libexec/dcopy
 
 %changelog
+* Mon Dec 14 2026 Bruno Verachten <gounthar@gmail.com> - 4.1.12-1.3
+- sr_health_check: skip SRs whose driver is not Python source, instead
+  of failing the whole check (gounthar/xcpng-riscv64-stack#354)
+
 * Tue May 05 2026 Yann Dirson <yann.dirson@vates.tech> - 4.1.12-1.1
 - Rebase on 4.1.12-1
 - Adjust deps for Almalinux 9
