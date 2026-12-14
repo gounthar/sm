@@ -1,41 +1,44 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Mon, 14 Dec 2026 13:46:53 +0100
-Subject: [PATCH] sr_health_check: skip SRs whose driver is not a Python module
+Subject: [PATCH] sr_health_check: skip SRs whose driver is not Python source
 
 SR.from_uuid loads the SR's driver with SourceFileLoader. A driver
-written in another language, which xapi runs as an executable just
-as well, raises SyntaxError there. That exception escaped main() and
-ended the check of every other SR, so the unit failed on every timer
-tick.
+that is not Python source, which xapi runs as an executable just as
+well, raises SyntaxError there: a shell script does, and so does an
+ELF binary on Python 3.12. That exception escaped main() and ended the
+check of every other SR, so the unit failed on every timer tick.
 
-Catch SyntaxError and ImportError around the load only. Log the skip
-and go on to the next SR. Failures from check_sr itself still
-propagate as before.
+Catch SyntaxError around the load only. Log the skip as a warning and
+go on to the next SR. ImportError is deliberately not caught: it means
+a Python driver is broken, and that should keep failing loudly. Errors
+from check_sr itself also still propagate as before.
 
 Signed-off-by: Bruno Verachten <gounthar@gmail.com>
 ---
- libs/sm/sr_health_check.py    | 10 +++++++++-
+ libs/sm/sr_health_check.py    | 12 +++++++++++-
  tests/test_sr_health_check.py | 25 +++++++++++++++++++++++++
- 2 files changed, 34 insertions(+), 1 deletion(-)
+ 2 files changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/libs/sm/sr_health_check.py b/libs/sm/sr_health_check.py
-index 98f4671..6a29c94 100644
+index 98f4671..a56ff17 100644
 --- a/libs/sm/sr_health_check.py
 +++ b/libs/sm/sr_health_check.py
-@@ -59,7 +59,15 @@ def main():
+@@ -59,7 +59,17 @@ def main():
                      continue
  
                  sr_uuid = srs[sr]['uuid']
 -                sr_obj = SR.SR.from_uuid(session, sr_uuid)
 +                try:
 +                    sr_obj = SR.SR.from_uuid(session, sr_uuid)
-+                except (SyntaxError, ImportError) as e:
-+                    # A driver that is not a Python module (an executable
-+                    # in another language) cannot be health-checked here;
-+                    # skip it rather than abort the check of every other SR.
++                except SyntaxError as e:
++                    # A driver that is not Python source (a script in
++                    # another language, or a binary) cannot be loaded, so
++                    # it cannot be health-checked here; skip it rather than
++                    # abort the check of every other SR.
 +                    util.SMlog(f"Skipping health check of SR {sr_uuid}: "
-+                               f"{sm_type} driver is not loadable: {e}")
++                               f"{sm_type} driver is not Python: {e}",
++                               priority=util.LOG_WARNING)
 +                    continue
                  sr_obj.check_sr(sr_uuid)
      finally:
