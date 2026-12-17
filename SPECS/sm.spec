@@ -6,7 +6,7 @@
 Summary: sm - XCP storage managers
 Name:    sm
 Version: 4.1.12
-Release: 1%{?xsrel}.3%{?dist}
+Release: 1%{?xsrel}.4%{?dist}
 License: LGPL
 URL:  https://github.com/xapi-project/sm
 Source0: sm-4.1.12.tar.gz
@@ -280,7 +280,7 @@ Manager and some other packages
 ## so this is safe.
 if [ $1 -gt 1 ];
 then
-    /usr/bin/systemctl list-units fairlock@* --all --no-legend | /usr/bin/cut -d' ' -f1 | while read service;
+    /usr/bin/systemctl list-units fairlock@* --all --plain --no-legend | /usr/bin/cut -d' ' -f1 | while read service;
     do
         /usr/bin/systemctl stop "$service"
     done
@@ -351,6 +351,10 @@ in /opt/xensource
 /opt/xensource/libexec/dcopy
 
 %changelog
+* Wed Dec 16 2026 Bruno Verachten <gounthar@gmail.com> - 4.1.12-1.4
+- sm-fairlock: stop the lock services on upgrade again. systemd indents
+  list-units, so the scriptlet stopped "" (gounthar/xcpng-riscv64-stack#391)
+
 * Mon Dec 14 2026 Bruno Verachten <gounthar@gmail.com> - 4.1.12-1.3
 - sr_health_check: skip SRs whose driver is not Python source, instead
   of failing the whole check (gounthar/xcpng-riscv64-stack#354)
